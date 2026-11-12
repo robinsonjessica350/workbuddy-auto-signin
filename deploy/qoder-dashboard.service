@@ -1,0 +1,15 @@
+[Unit]
+Description=Qoder/WorkBuddy 签到总览面板
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/ubuntu/workspace/ai-github-agents/workbuddy-auto-signin
+Environment=HOME=/home/ubuntu
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/local/bin/python3 /home/ubuntu/workspace/ai-github-agents/workbuddy-auto-signin/dashboard.py serve --host 0.0.0.0 --port 8787
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

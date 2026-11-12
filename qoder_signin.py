@@ -664,6 +664,31 @@ def _run_umid(exe):
     return {}
 
 
+def configured_identity():
+    """QODER_MACHINE_IDENTITY 指向桌面端 umid 输出的设备标识 JSON。
+
+    国际站只向已登记桌面端设备的请求下发领取活动，Linux 端拿不到 umid，
+    所以允许显式复用桌面端的 machineToken/machineCode/machineType。
+    未设置该环境变量时行为与之前完全一致（CN 不受影响）。
+    """
+    path = os.environ.get("QODER_MACHINE_IDENTITY")
+    if not path:
+        return {}
+    try:
+        data = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    mapping = (("machineToken", "Cosy-MachineToken"),
+               ("machineCode", "Cosy-MachineCode"),
+               ("machineType", "Cosy-MachineType"),
+               ("machineOS", "Cosy-MachineOS"),
+               ("machineHostname", "Cosy-MachineHostname"),
+               ("version", "Cosy-Version"))
+    return {dst: str(data[src]) for src, dst in mapping if data.get(src)}
+
+
 def risk_headers(auth_dir=None):
     global _risk_cache, _risk_cache_root
     now = time.time()
@@ -698,6 +723,8 @@ def risk_headers(auth_dir=None):
     mid = _machine_id(auth_dir)
     if mid:
         headers["Cosy-MachineId"] = mid
+
+    headers.update(configured_identity())
 
     _risk_cache = (now, dict(headers))
     _risk_cache_root = auth_dir

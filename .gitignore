@@ -7,3 +7,6 @@ __pycache__/
 .workbuddy/
 signin.log
 qoder_signin.log
+
+dashboard_cache.json
+dashboard.log
