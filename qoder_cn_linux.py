@@ -294,13 +294,21 @@ def _claim_single_campaign(api, campaign, retry=True, dry_run=False):
             if valid:
                 report += "，" + valid
             return qoder._result("CLAIMED", report, http=code, campaign=key, credits=claimed_amount)
-        if data.get("failureCode") == "SAME_PERSON_ALREADY_CLAIMED" or status == "BLOCKED":
+        if data.get("failureCode") in ("SAME_PERSON_ALREADY_CLAIMED", "RISK_BLOCKED") or status == "BLOCKED":
+            fcode = data.get("failureCode") or "BLOCKED"
+            if fcode == "RISK_BLOCKED":
+                desc = "领取被服务端风控拦截（RISK_BLOCKED）"
+            elif fcode == "SAME_PERSON_ALREADY_CLAIMED":
+                desc = "同一个人今日已在其他账号领取（SAME_PERSON_ALREADY_CLAIMED）"
+            else:
+                desc = "领取被服务端拒绝（status=%s, code=%s）" % (status, fcode)
             return qoder._result(
-                "ALREADY",
-                "同一个人今日已在其他账号领取（服务端限制：SAME_PERSON_ALREADY_CLAIMED）",
+                "BLOCKED",
+                desc,
                 http=code,
                 campaign=key,
-                failure_code="SAME_PERSON_ALREADY_CLAIMED",
+                failure_code=fcode,
+                needs_attention=True,
             )
     return None
 
@@ -381,7 +389,7 @@ def run(action, dry_run=False, once=False, base_url=None, config_dir=None):
     _attach_meta(out, sess, root)
     quiet = out.get("result") in qoder.QUIET_RESULTS and not out.get("needs_attention")
     qoder.emit(out, action, quiet=quiet)
-    return 0 if out.get("result") in ("CLAIMED", "ALREADY", "INACTIVE", "DRY_RUN") else 1
+    return 0 if out.get("result") in ("CLAIMED", "ALREADY", "INACTIVE", "DRY_RUN", "BLOCKED") else 1
 
 
 def _parse_argv(argv):

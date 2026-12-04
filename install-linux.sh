@@ -377,13 +377,12 @@ case "$action" in
         fi
 
         echo -e "\n${YELLOW}[2/3] 生成定时与开机任务规则（已自动对齐北京时间 UTC+8，每号间隔 >= 30 分钟）...${NC}"
-        echo "  - 每日零点签到 ：北京时间 00:05 (账号1) / 00:35 (账号2) / 01:05 (账号3) -> silent"
-        echo "  - 每日早间签到 ：北京时间 08:15 (账号1) / 08:50 (账号2) / 09:25 (账号3) -> silent"
-        echo "  - 每日混元打卡 ：北京时间 08:18 (账号1) / 08:53 (账号2) / 09:28 (账号3) -> silent"
-        echo "  - 成长中心轮询 ：北京时间 05/13/17/21 点 :15 (账号1) / :45 (账号2) | 06/14/18/22 点 :15 (账号3) -> silent-poll"
-        echo "  - 开机自启打卡 ：开机 30 秒 (账号1) / 60 秒 (账号2) / 90 秒 (账号3) 自动打卡 (@reboot) -> silent"
+        echo "  - 每日零点签到 ：北京时间 00:05 (账号1) / 00:35 (账号2) -> silent"
+        echo "  - 每日早间签到 ：北京时间 08:15 (账号1) / 08:50 (账号2) -> silent"
+        echo "  - 每日混元打卡 ：北京时间 08:18 (账号1) / 08:53 (账号2) -> silent"
+        echo "  - 成长中心轮询 ：北京时间 05/13/17/21 点 :15 (账号1) / :45 (账号2) -> silent-poll"
+        echo "  - 开机自启打卡 ：开机 30 秒 (账号1) / 60 秒 (账号2) 自动打卡 (@reboot) -> silent"
         echo "  - Qoder CN 账号1 (qdy ) ：北京时间 10:05/12:05/15:05/19:05/22:05 -> silent"
-        echo "  - Qoder CN 账号2 (qdy2) ：北京时间 10:35/12:35/15:35/19:35/22:35 (间隔30分钟) -> silent"
         echo "  - Qoder CN 账号3 (qdy3) ：北京时间 11:05/13:05/16:05/20:05/23:05 (间隔30分钟) -> silent"
         echo "  - Qoder Global (国际版) ：北京时间 10:06/11:06/15:06/19:06/23:06 -> silent"
 
@@ -393,30 +392,23 @@ case "$action" in
 
         cat >> "$TMP_CRON" <<EOF
 ${CRON_START_TAG}
-# WorkBuddy 每日零点签到 (账号1: 00:05, 账号2: 00:35, 账号3: 01:05，间隔 30 分钟)
+# WorkBuddy 每日零点签到 (账号1: 00:05, 账号2: 00:35)
 5 ${HOUR_00} * * * cd ${SCRIPT_DIR} && TZ="Asia/Shanghai" ${PYTHON_BIN} ${SIGNIN_PY} silent >> ${SCRIPT_DIR}/cron.log 2>&1
 35 ${HOUR_00} * * * cd ${SCRIPT_DIR} && [ -f "${ACC2_AUTH_FILE}" ] && WORKBUDDY_AUTH_FILE="${ACC2_AUTH_FILE}" WORKBUDDY_SIGNIN_LOG="${SCRIPT_DIR}/signin_acc2.log" TZ="Asia/Shanghai" ${PYTHON_BIN} ${SIGNIN_PY} silent >> ${SCRIPT_DIR}/cron_acc2.log 2>&1
-5 ${HOUR_01} * * * cd ${SCRIPT_DIR} && [ -f "${ACC3_AUTH_FILE}" ] && WORKBUDDY_AUTH_FILE="${ACC3_AUTH_FILE}" WORKBUDDY_SIGNIN_LOG="${SCRIPT_DIR}/signin_acc3.log" TZ="Asia/Shanghai" ${PYTHON_BIN} ${SIGNIN_PY} silent >> ${SCRIPT_DIR}/cron_acc3.log 2>&1
-# WorkBuddy 每日早间签到 (账号1: 08:15, 账号2: 08:50, 账号3: 09:25，间隔 35 分钟)
+# WorkBuddy 每日早间签到 (账号1: 08:15, 账号2: 08:50)
 15 ${HOUR_08} * * * cd ${SCRIPT_DIR} && TZ="Asia/Shanghai" ${PYTHON_BIN} ${SIGNIN_PY} silent >> ${SCRIPT_DIR}/cron.log 2>&1
 50 ${HOUR_08} * * * cd ${SCRIPT_DIR} && [ -f "${ACC2_AUTH_FILE}" ] && WORKBUDDY_AUTH_FILE="${ACC2_AUTH_FILE}" WORKBUDDY_SIGNIN_LOG="${SCRIPT_DIR}/signin_acc2.log" TZ="Asia/Shanghai" ${PYTHON_BIN} ${SIGNIN_PY} silent >> ${SCRIPT_DIR}/cron_acc2.log 2>&1
-25 ${HOUR_09} * * * cd ${SCRIPT_DIR} && [ -f "${ACC3_AUTH_FILE}" ] && WORKBUDDY_AUTH_FILE="${ACC3_AUTH_FILE}" WORKBUDDY_SIGNIN_LOG="${SCRIPT_DIR}/signin_acc3.log" TZ="Asia/Shanghai" ${PYTHON_BIN} ${SIGNIN_PY} silent >> ${SCRIPT_DIR}/cron_acc3.log 2>&1
-# WorkBuddy 成长中心轮询与补签 (账号1: 05/13/17/21 点 :15, 账号2: 05/13/17/21 点 :45, 账号3: 06/14/18/22 点 :15，间隔 30 分钟)
+# WorkBuddy 成长中心轮询与补签 (账号1: 05/13/17/21 点 :15, 账号2: :45)
 15 ${SORTED_POLL_HOURS} * * * cd ${SCRIPT_DIR} && TZ="Asia/Shanghai" ${PYTHON_BIN} ${SIGNIN_PY} silent-poll >> ${SCRIPT_DIR}/cron.log 2>&1
 45 ${SORTED_POLL_HOURS} * * * cd ${SCRIPT_DIR} && [ -f "${ACC2_AUTH_FILE}" ] && WORKBUDDY_AUTH_FILE="${ACC2_AUTH_FILE}" WORKBUDDY_SIGNIN_LOG="${SCRIPT_DIR}/signin_acc2.log" TZ="Asia/Shanghai" ${PYTHON_BIN} ${SIGNIN_PY} silent-poll >> ${SCRIPT_DIR}/cron_acc2.log 2>&1
-15 ${SORTED_POLL_ACC3_HOURS} * * * cd ${SCRIPT_DIR} && [ -f "${ACC3_AUTH_FILE}" ] && WORKBUDDY_AUTH_FILE="${ACC3_AUTH_FILE}" WORKBUDDY_SIGNIN_LOG="${SCRIPT_DIR}/signin_acc3.log" TZ="Asia/Shanghai" ${PYTHON_BIN} ${SIGNIN_PY} silent-poll >> ${SCRIPT_DIR}/cron_acc3.log 2>&1
-# WorkBuddy / cby 混元模型开机自启动打卡 (账号1: 30秒, 账号2: 60秒, 账号3: 90秒)
+# WorkBuddy / cby 混元模型开机自启动打卡 (账号1: 30秒, 账号2: 60秒)
 @reboot sleep 30 && cd ${SCRIPT_DIR} && PATH="/home/ubuntu/.local/bin:\$PATH" TZ="Asia/Shanghai" ${PYTHON_BIN} ${CBY_CHAT_PY} silent >> ${SCRIPT_DIR}/cby_chat.log 2>&1
 @reboot sleep 60 && cd ${SCRIPT_DIR} && [ -f "${ACC2_AUTH_FILE}" ] && CBY_BIN="${CBY2_BIN}" WORKBUDDY_AUTH_FILE="${ACC2_AUTH_FILE}" CBY_LOG_PATH="${SCRIPT_DIR}/cby_chat_acc2.log" PATH="/home/ubuntu/.local/bin:\$PATH" TZ="Asia/Shanghai" ${PYTHON_BIN} ${CBY_CHAT_PY} silent >> ${SCRIPT_DIR}/cby_chat_acc2.log 2>&1
-@reboot sleep 90 && cd ${SCRIPT_DIR} && [ -f "${ACC3_AUTH_FILE}" ] && CBY_BIN="${CBY3_BIN}" WORKBUDDY_AUTH_FILE="${ACC3_AUTH_FILE}" CBY_LOG_PATH="${SCRIPT_DIR}/cby_chat_acc3.log" PATH="/home/ubuntu/.local/bin:\$PATH" TZ="Asia/Shanghai" ${PYTHON_BIN} ${CBY_CHAT_PY} silent >> ${SCRIPT_DIR}/cby_chat_acc3.log 2>&1
-# WorkBuddy / cby 混元模型每日自动对话打卡 (账号1: 08:18, 账号2: 08:53, 账号3: 09:28，间隔 35 分钟)
+# WorkBuddy / cby 混元模型每日自动对话打卡 (账号1: 08:18, 账号2: 08:53)
 18 ${HOUR_08} * * * cd ${SCRIPT_DIR} && PATH="/home/ubuntu/.local/bin:\$PATH" TZ="Asia/Shanghai" ${PYTHON_BIN} ${CBY_CHAT_PY} silent >> ${SCRIPT_DIR}/cby_chat.log 2>&1
 53 ${HOUR_08} * * * cd ${SCRIPT_DIR} && [ -f "${ACC2_AUTH_FILE}" ] && CBY_BIN="${CBY2_BIN}" WORKBUDDY_AUTH_FILE="${ACC2_AUTH_FILE}" CBY_LOG_PATH="${SCRIPT_DIR}/cby_chat_acc2.log" PATH="/home/ubuntu/.local/bin:\$PATH" TZ="Asia/Shanghai" ${PYTHON_BIN} ${CBY_CHAT_PY} silent >> ${SCRIPT_DIR}/cby_chat_acc2.log 2>&1
-28 ${HOUR_09} * * * cd ${SCRIPT_DIR} && [ -f "${ACC3_AUTH_FILE}" ] && CBY_BIN="${CBY3_BIN}" WORKBUDDY_AUTH_FILE="${ACC3_AUTH_FILE}" CBY_LOG_PATH="${SCRIPT_DIR}/cby_chat_acc3.log" PATH="/home/ubuntu/.local/bin:\$PATH" TZ="Asia/Shanghai" ${PYTHON_BIN} ${CBY_CHAT_PY} silent >> ${SCRIPT_DIR}/cby_chat_acc3.log 2>&1
 # Qoder CN 账号1 (qdy) 每日 100 Credits 自动领取与补跑 (北京时间 10:05, 12:05, 15:05, 19:05, 22:05)
 5 ${SORTED_QODER_ACC12_HOURS} * * * cd ${SCRIPT_DIR} && [ -f "${QODER_ACC1_AUTH_FILE}" ] && env -u QODER_TOKEN -u QODERCN_TOKEN QODERCN_CONFIG_DIR="${QODER_ACC1_DIR}" QODER_BASE_URL="https://openapi.qoder.com.cn" QODER_SIGNIN_LOG="${SCRIPT_DIR}/qoder_cn_signin.log" TZ="Asia/Shanghai" ${PYTHON_BIN} ${QODER_CN_LINUX_PY} silent >> ${SCRIPT_DIR}/qoder_cn_cron.log 2>&1
-# Qoder CN 账号2 (qdy2) 每日 100 Credits 自动领取与补跑 (北京时间 10:35, 12:35, 15:35, 19:35, 22:35，间隔 30 分钟)
-35 ${SORTED_QODER_ACC12_HOURS} * * * cd ${SCRIPT_DIR} && [ -f "${QODER_ACC2_AUTH_FILE}" ] && env -u QODER_TOKEN -u QODERCN_TOKEN QODERCN_CONFIG_DIR="${QODER_ACC2_DIR}" QODER_BASE_URL="https://openapi.qoder.com.cn" QODER_SIGNIN_LOG="${SCRIPT_DIR}/qoder_cn_acc2_signin.log" TZ="Asia/Shanghai" ${PYTHON_BIN} ${QODER_CN_LINUX_PY} silent >> ${SCRIPT_DIR}/qoder_cn_acc2_cron.log 2>&1
 # Qoder CN 账号3 (qdy3) 每日 100 Credits 自动领取与补跑 (北京时间 11:05, 13:05, 16:05, 20:05, 23:05，间隔 30 分钟)
 5 ${SORTED_QODER_ACC3_HOURS} * * * cd ${SCRIPT_DIR} && [ -f "${QODER_ACC3_AUTH_FILE}" ] && env -u QODER_TOKEN -u QODERCN_TOKEN QODERCN_CONFIG_DIR="${QODER_ACC3_DIR}" QODER_BASE_URL="https://openapi.qoder.com.cn" QODER_SIGNIN_LOG="${SCRIPT_DIR}/qoder_cn_acc3_signin.log" TZ="Asia/Shanghai" ${PYTHON_BIN} ${QODER_CN_LINUX_PY} silent >> ${SCRIPT_DIR}/qoder_cn_acc3_cron.log 2>&1
 # Qoder Global (国际版) 每日 100 Credits 自动领取与补跑 (北京时间 10:06, 11:06, 15:06, 19:06, 23:06)
@@ -428,7 +420,7 @@ EOF
         crontab "$TMP_CRON"
         rm -f "$TMP_CRON"
 
-        echo -e "${GREEN}✓ 7账号全量自动任务安装成功（WorkBuddy/cby ×3 + Qoder CN ×3 + Qoder Global ×1）！${NC}"
+        echo -e "${GREEN}✓ 5账号全量自动任务安装成功（WorkBuddy/cby ×2 + Qoder CN ×2 + Qoder Global ×1）！${NC}"
         echo -e "\n${CYAN}已生效的 Crontab 规则如下：${NC}"
         crontab -l | sed -n "/${CRON_START_TAG}/,/${CRON_END_TAG}/p"
         echo -e "\n提示：WorkBuddy 签到日志写入 ${CYAN}${SCRIPT_DIR}/signin.log${NC} / ${CYAN}${SCRIPT_DIR}/signin_acc2.log${NC} / ${CYAN}${SCRIPT_DIR}/signin_acc3.log${NC}"

@@ -33,7 +33,7 @@ try:
 except ImportError:
     signin = None
 
-DEFAULT_MODEL = os.environ.get("CBY_MODEL", "hy3")
+DEFAULT_MODEL = os.environ.get("CBY_MODEL", "")  # 空 = 用账号默认模型（hy3 已被服务端限制：personal_free_user 不可用）
 DEFAULT_LOG_FILE = os.environ.get("CBY_LOG_PATH", os.path.join(SCRIPT_DIR, "cby_chat.log"))
 DEFAULT_TIMEOUT = 60
 
@@ -113,7 +113,10 @@ def log_event(data, log_path=DEFAULT_LOG_FILE):
 
 def execute_chat(cby_bin, model, prompt, timeout=DEFAULT_TIMEOUT):
     """调用 cby 执行一次无副作用的对话。"""
-    cmd = [cby_bin, "-p", "--model", model, "--output-format", "text", prompt]
+    cmd = [cby_bin, "-p"]
+    if model:
+        cmd += ["--model", model]
+    cmd += ["--output-format", "text", prompt]
     # 清理非标准环境变量以保证子进程调用平稳
     env = os.environ.copy()
     proc = subprocess.run(
@@ -185,6 +188,8 @@ def cmd_run(args, silent=False):
 
     try:
         reply = execute_chat(cby_bin, args.model, prompt, timeout=args.timeout)
+        if not reply.strip():
+            raise RuntimeError("cby 返回空回复（模型不可用或被限权），视为打卡失败")
         if not silent:
             print(f"  AI 回复: {reply}")
     except Exception as e:
