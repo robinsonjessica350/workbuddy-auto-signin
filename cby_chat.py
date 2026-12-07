@@ -22,6 +22,7 @@ import random
 import shutil
 import subprocess
 import sys
+import time
 
 # 尝试导入同目录下的 signin 模块以复用登录凭据与日历接口
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -33,7 +34,7 @@ try:
 except ImportError:
     signin = None
 
-DEFAULT_MODEL = os.environ.get("CBY_MODEL", "")  # 空 = 用账号默认模型（hy3 已被服务端限制：personal_free_user 不可用）
+DEFAULT_MODEL = os.environ.get("CBY_MODEL", "deepseek-v4.1-flash")  # 显式固定模型，避免跟随账号默认模型漂移
 DEFAULT_LOG_FILE = os.environ.get("CBY_LOG_PATH", os.path.join(SCRIPT_DIR, "cby_chat.log"))
 DEFAULT_TIMEOUT = 60
 
@@ -98,6 +99,16 @@ def get_heatmap_status():
         }
     except Exception as e:
         return {"available": False, "error": str(e)}
+
+
+def wait_heatmap_active(timeout=40, interval=10):
+    """热力墙由服务端异步聚合，对话后轮询等待点亮。"""
+    deadline = time.time() + timeout
+    while True:
+        status = get_heatmap_status()
+        if not status.get("available") or status.get("is_active") or time.time() >= deadline:
+            return status
+        time.sleep(interval)
 
 
 def log_event(data, log_path=DEFAULT_LOG_FILE):
@@ -204,26 +215,42 @@ def cmd_run(args, silent=False):
         })
         return 1
 
-    # 3. 校验打卡后活跃地图更新状态
-    status_after = get_heatmap_status()
+    # 3. 校验打卡后活跃地图更新状态；服务端聚合偶发丢失，未点亮时补发一次对话
+    status_after = wait_heatmap_active()
+    retried = False
+    if status_after.get("available") and not status_after.get("is_active"):
+        retried = True
+        try:
+            reply = execute_chat(cby_bin, args.model, prompt, timeout=args.timeout)
+        except Exception as e:
+            log_event({"action": "chat", "result": "UNCONFIRMED", "model": args.model,
+                       "error": f"热力墙未点亮且补发对话失败: {e}"})
+            return 1
+        status_after = wait_heatmap_active()
     score_after = status_after.get("score") if status_after.get("available") else None
+    confirmed = not status_after.get("available") or status_after.get("is_active")
     report = f"成功通过 cby ({args.model}) 完成每日对话打卡，AI 回复：{reply[:50]}"
+    if retried:
+        report += "；首次对话未点亮热力墙，已补发一次"
     if score_after is not None:
         report += f"；今日热力分: {score_after}"
+    if not confirmed:
+        report += "；热力墙仍未点亮"
 
     if not silent:
         print(f"✓ {report}")
 
     log_event({
         "action": "chat",
-        "result": "SUCCESS",
+        "result": "SUCCESS" if confirmed else "UNCONFIRMED",
         "model": args.model,
         "prompt": prompt,
         "reply": reply,
+        "retried": retried,
         "score_after": score_after,
         "report": report,
     })
-    return 0
+    return 0 if confirmed else 1
 
 
 def main():

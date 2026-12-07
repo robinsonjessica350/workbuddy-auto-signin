@@ -107,6 +107,61 @@ class TestCbyChat(unittest.TestCase):
         self.assertEqual(mock_log.call_args[0][0]["result"], "SUCCESS")
         self.assertEqual(mock_log.call_args[0][0]["score_after"], 1)
 
+    @patch("cby_chat.find_cby")
+    @patch("cby_chat.wait_heatmap_active")
+    @patch("cby_chat.execute_chat")
+    @patch("cby_chat.log_event")
+    def test_cmd_run_retries_when_heatmap_not_lit(self, mock_log, mock_exec, mock_wait, mock_find):
+        mock_find.return_value = "/bin/cby"
+        inactive = {"available": True, "is_active": False, "score": 0, "date": "2026-12-07"}
+        active = {"available": True, "is_active": True, "score": 2, "date": "2026-12-07"}
+        mock_wait.side_effect = [inactive, active]
+        mock_exec.return_value = "AI 回复内容"
+
+        args = MagicMock()
+        args.force = False
+        args.model = "deepseek-v4.1-flash"
+        args.prompt = "测试问候"
+        args.timeout = 60
+
+        with patch("cby_chat.get_heatmap_status", return_value=inactive):
+            ret = cby_chat.cmd_run(args, silent=True)
+        self.assertEqual(ret, 0)
+        self.assertEqual(mock_exec.call_count, 2)
+        self.assertEqual(mock_log.call_args[0][0]["result"], "SUCCESS")
+        self.assertTrue(mock_log.call_args[0][0]["retried"])
+
+    @patch("cby_chat.find_cby")
+    @patch("cby_chat.wait_heatmap_active")
+    @patch("cby_chat.execute_chat")
+    @patch("cby_chat.log_event")
+    def test_cmd_run_unconfirmed_when_heatmap_stays_dark(self, mock_log, mock_exec, mock_wait, mock_find):
+        mock_find.return_value = "/bin/cby"
+        inactive = {"available": True, "is_active": False, "score": 0, "date": "2026-12-07"}
+        mock_wait.return_value = inactive
+        mock_exec.return_value = "AI 回复内容"
+
+        args = MagicMock()
+        args.force = False
+        args.model = "deepseek-v4.1-flash"
+        args.prompt = "测试问候"
+        args.timeout = 60
+
+        with patch("cby_chat.get_heatmap_status", return_value=inactive):
+            ret = cby_chat.cmd_run(args, silent=True)
+        self.assertEqual(ret, 1)
+        self.assertEqual(mock_exec.call_count, 2)
+        self.assertEqual(mock_log.call_args[0][0]["result"], "UNCONFIRMED")
+
+    @patch("cby_chat.time.sleep")
+    @patch("cby_chat.get_heatmap_status")
+    def test_wait_heatmap_active_polls_until_lit(self, mock_status, mock_sleep):
+        inactive = {"available": True, "is_active": False, "score": 0}
+        active = {"available": True, "is_active": True, "score": 2}
+        mock_status.side_effect = [inactive, active]
+        self.assertEqual(cby_chat.wait_heatmap_active(), active)
+        mock_sleep.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()
