@@ -7,8 +7,12 @@ __pycache__/
 .workbuddy/
 signin.log
 qoder_signin.log
+
+# 多账号凭据快照：本机登录凭据副本，绝不能提交
+accounts/
+
+# 本地运行产物
 *.log
 *.bak-*
-
 dashboard_cache.json
 dashboard.log

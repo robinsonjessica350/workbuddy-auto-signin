@@ -138,6 +138,111 @@ class WindowsLoadSessionTests(unittest.TestCase):
                 qoder._load_session_windows()
         self.assertIn("DECRYPT_FAILED", str(ctx.exception))
 
+    def test_international_cli_uses_its_own_login_and_only_claims_daily_credits(self):
+        international = Path(self.temp.name) / "com.qoder.app.stable"
+        international.mkdir()
+        (international / "auth.v1.dat").touch()
+        start = int(datetime(2026, 12, 2, 2, tzinfo=timezone.utc).timestamp())
+        api = FakeApi({"campaigns": [
+            campaign("daily", "CLAIMABLE", startAt=start, endAt=start + 86340),
+            campaign("renewal", "CLAIMABLE", amount=1000, startAt=start, endAt=start + 86340),
+            campaign("promotion", "CLAIMABLE", startAt=start, endAt=start + 7 * 86400),
+        ]}, {"status": "CLAIMED", "benefit": {"amount": 100}})
+        with (
+            mock.patch.dict(qoder.os.environ, {
+                "APPDATA": self.temp.name,
+                "QODER_AUTH_DIR": str(self.root),
+                "QODER_BASE_URL": "https://openapi.qoder.com.cn",
+                "QODER_TOKEN": "dt-cn",
+            }),
+            mock.patch.object(qoder, "IS_WINDOWS", True),
+            mock.patch.object(qoder, "_sensitive_values", set()),
+            mock.patch.object(qoder, "_read_auth_store_retry",
+                              return_value={"token": "dt-international"}) as read,
+            mock.patch.object(qoder, "risk_headers", return_value={}),
+            mock.patch.object(qoder.time, "time", return_value=start + 3600),
+            mock.patch.object(qoder, "Api", return_value=api) as transport,
+            mock.patch.object(qoder, "emit") as emit,
+        ):
+            self.assertEqual(qoder.main(["auto", "--international", "--once"]), 0)
+        read.assert_called_once_with(international)
+        transport.assert_called_once_with("dt-international", "https://openapi.qoder.sh", {})
+        self.assertEqual(api.claimed, ["id-daily"])
+        self.assertEqual(emit.call_args.args[0]["credits"], 100)
+
+    def test_international_cli_with_only_cn_login_reports_no_auth(self):
+        with (
+            mock.patch.dict(qoder.os.environ, {
+                "APPDATA": self.temp.name,
+                "QODER_TOKEN": "dt-cn",
+                "QODER_AUTH_DIR": str(self.root),
+            }),
+            mock.patch.object(qoder, "IS_WINDOWS", True),
+            mock.patch.object(qoder, "Api") as transport,
+            mock.patch.object(qoder, "emit") as emit,
+        ):
+            self.assertEqual(qoder.main(["auto", "--international", "--once"]), 2)
+        transport.assert_not_called()
+        self.assertEqual(emit.call_args.args[0]["result"], "NO_AUTH")
+
+
+class CliTests(unittest.TestCase):
+    def test_misspelled_edition_flag_does_not_run_default_edition(self):
+        with mock.patch.object(qoder, "run", return_value=0) as run, \
+             mock.patch.object(qoder, "emit") as emit:
+            self.assertEqual(qoder.main(["silent", "--internatonal"]), 2)
+        run.assert_not_called()
+        self.assertEqual(emit.call_args.args[0]["result"], "ERROR")
+        self.assertEqual(emit.call_args.args[1], "silent")
+
+
+class StatusTests(unittest.TestCase):
+    def test_names_campaigns_and_indicates_which_can_be_auto_claimed(self):
+        daily = campaign("daily", "CLAIMABLE", placements=[{"content": {
+            "en": {"title": "Claim 100 Credits Daily"},
+            "zh": {"title": "每天领 100 Credits"},
+        }}])
+        details = campaign("flova", "CLAIMABLE", action="VIEW_DETAILS", placements=[
+            None, {"content": {"en": {"title": "Flova Video Challenge"}}},
+        ])
+        del details["benefit"]
+        expired = campaign("expired", "CLAIMABLE", endAt=NOW - 1, placements={"content": None})
+        api = FakeApi({"campaigns": [daily, details, expired]})
+
+        with mock.patch.object(qoder.time, "time", return_value=NOW):
+            out, code = qoder.run_status(api)
+
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            [(row["title"], row["status"], row["auto_claimable"]) for row in out["campaigns"]],
+            [("每天领 100 Credits", "CLAIMABLE", True),
+             ("Flova Video Challenge", "CLAIMABLE", False),
+             (None, "CLAIMABLE", False)],
+        )
+        self.assertEqual(api.claimed, [])
+
+    def test_international_status_uses_the_daily_credit_filter(self):
+        start = int(datetime(2026, 12, 2, 2, tzinfo=timezone.utc).timestamp())
+        api = FakeApi({"campaigns": [
+            campaign("daily", "CLAIMABLE", startAt=start, endAt=start + 86340),
+            campaign("renewal", "CLAIMABLE", amount=1000, startAt=start, endAt=start + 86340),
+            campaign("promotion", "CLAIMABLE", startAt=start, endAt=start + 7 * 86400),
+        ]})
+
+        with (
+            mock.patch.object(qoder, "IS_WINDOWS", True),
+            mock.patch.object(qoder, "_resolve_token", return_value=("synthetic", {})),
+            mock.patch.object(qoder, "risk_headers", return_value={}),
+            mock.patch.object(qoder.time, "time", return_value=start + 3600),
+            mock.patch.object(qoder, "Api", return_value=api),
+            mock.patch.object(qoder, "emit") as emit,
+        ):
+            self.assertEqual(qoder.main(["status", "--international"]), 0)
+
+        rows = emit.call_args.args[0]["campaigns"]
+        self.assertEqual([row["auto_claimable"] for row in rows], [True, False, False])
+        self.assertEqual(api.claimed, [])
+
 
 class ClaimTests(unittest.TestCase):
     def test_claims_claimable_campaign(self):
